@@ -73,7 +73,7 @@ cat <<- EOF
                     build artifacts.
 
       show          Print build properties and their values, sorted, to stdout.
-    
+
     Notes:
       Actions which invoke the "${BUILD_DIR}/build.sh" script behave as
       follows:
@@ -173,6 +173,16 @@ _conf2sedf() {
     done
 }
 
+_attempt_download() {
+    log "DOWNLOAD" "Attempting to download geosupport distribution file since it is not available locally..."
+    local dest="$(_getc distfile_path)"
+    local url="$(_getc dcp_url)/$(_getc dcp_downloadfile)"
+    # Ensure the destination directory exists because it is not part of the repo
+    mkdir -p "$(_getc distdir)"
+    curl -L -o "${dest}" "${url}" || die "Failed to download Geosupport from ${url}."
+    log "DOWNLOAD" "Downloaded geosupport distribution file to ${dest}."
+}
+
 #
 # Echos the value of the given configuration key to stdout if
 # it exists in the confmap global.
@@ -233,6 +243,12 @@ _set_missing_props() {
     if [[ ! -n "$(_getc dcp_distfile)" ]]; then
         _setc "dcp_distfile" "geo${version_prefix}.${minor}.zip"
     fi
+    if [[ ! -n "$(_getc dcp_downloadfile)" ]]; then
+        _setc "dcp_downloadfile" "linux_geo${version_prefix}.${minor}.zip"
+    fi
+    if [[ ! -n "$(_getc distfile_path)" ]]; then
+        _setc "distfile_path" "$(_getc distdir)/$(_getc dcp_distfile)"
+    fi
     # Set vcs_ref if it is available
     #local vcs_ref="unknown"
     #if command -v git &> /dev/null; then
@@ -246,7 +262,7 @@ _prepare_build_dir() {
     mkdir -p "${BUILD_DIR}"
     # Copy non-templated files to build directory
     cp geo_h.patch "${BUILD_DIR}"
-    cp "$(_getc distdir)/$(_getc dcp_distfile)" "${BUILD_DIR}"
+    cp "$(_getc distfile_path)" "${BUILD_DIR}"
 }
 
 #
@@ -264,6 +280,9 @@ _post_generate() {
 
 generate() {
     log "GENERATE" "Generating source files from templates..."
+    if [[ ! -f "$(_getc distfile_path)" ]] && [[ -n "$(_getc attempt_download)" ]]; then
+        _attempt_download
+    fi
     _prepare_build_dir
     local sedf="${BUILD_DIR}/release.sed"
     # Generate sedfile from key-value pairs in release.conf
